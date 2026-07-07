@@ -1,0 +1,47 @@
+[project]
+name = "grabber"
+version = "0.1.0"
+description = "Self-hosted web scraper: ordered-fallback fetch + markdown normalization"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "typer",
+    "rich",
+    "markitdown[all]",
+]
+
+[project.scripts]
+grabber = "grabber.cli:app"
+grabber-mcp = "grabber.mcp_server:main"
+
+[project.optional-dependencies]
+# NO `all` extra: scrapling and crawl4ai pin incompatible lxml ranges
+# (scrapling>=0.4.9 -> lxml>=6.1.1, crawl4ai==0.9.0 -> lxml<6), so they can
+# never coexist in one venv (PRD §6). Install ONE at a time, or run the
+# conflicting engine in a separate venv/subprocess (planned M2).
+scrapling = ["scrapling[fetchers]>=0.4.9"]
+crawl4ai = ["crawl4ai>=0.9.0"]
+mcp = ["fastmcp>=2.0"]
+dev = ["pytest", "ruff", "fastmcp>=2.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+# scrapling and crawl4ai pin incompatible lxml ranges (see PRD §6) - tell uv's
+# resolver they are never installed together, so `uv run`/`uv lock` resolve
+# each extra separately instead of failing to unify both into one lockfile.
+conflicts = [[{ extra = "scrapling" }, { extra = "crawl4ai" }]]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/grabber"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
