@@ -64,9 +64,16 @@ def probe_crawl4ai() -> BackendReport:
 
 
 def probe_playwright() -> BackendReport:
-    """Detect a Playwright/dependency version-clash via `pip check`."""
+    """Detect a Playwright/dependency version-clash for the main venv.
+
+    Uses `uv pip check` (not `python -m pip check`): a `uv venv` ships no pip,
+    so `python -m pip check` fails with "No module named pip" and would falsely
+    report a conflict.
+    """
     try:
-        proc = _run([sys.executable, "-m", "pip", "check"])
+        proc = _run(["uv", "pip", "check", "--python", sys.executable])
+    except FileNotFoundError:
+        return BackendReport("pip-check", NOT_INSTALLED, "uv not found; cannot verify conflicts")
     except (OSError, subprocess.SubprocessError) as exc:
         return BackendReport("pip-check", BROKEN, f"pip check failed to run: {exc}")
     if proc.returncode == 0:

@@ -11,5 +11,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 uv venv .venv-crawl4ai --python 3.12
-.venv-crawl4ai/bin/pip install -q crawl4ai==0.9.0
+# `uv venv` ships no pip inside the venv; install into it via uv's --python.
+uv pip install -q --python .venv-crawl4ai/bin/python crawl4ai==0.9.0
 .venv-crawl4ai/bin/crawl4ai-setup
