@@ -20,12 +20,13 @@ crawl4ai runs in an isolated venv (`.venv-crawl4ai`), never in the main venv, be
 an `lxml` range incompatible with Scrapling's (PRD §6). Set it up once with:
 
 ```bash
-scripts/setup_crawl4ai_venv.sh
+python scripts/setup_crawl4ai_venv.py
 ```
 
 This creates `.venv-crawl4ai`, installs `crawl4ai==0.9.0`, and runs `crawl4ai-setup` (browser
-install). `Crawl4aiEngine` shells out to `.venv-crawl4ai/bin/python` at fetch time; override the
-interpreter path with `GRABBER_CRAWL4AI_PYTHON` if needed.
+install). `Crawl4aiEngine` shells out to the venv's interpreter at fetch time —
+`.venv-crawl4ai/bin/python`, or `Scripts\python.exe` on Windows; override the interpreter path
+with `GRABBER_CRAWL4AI_PYTHON` if needed.
 
 ## Status
 

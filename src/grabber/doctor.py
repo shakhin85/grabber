@@ -2,7 +2,7 @@
 
 Reports, per backend, whether it is `ok` / `broken` / `not-installed`, plus a
 Playwright version-clash check via `pip check`. `run_doctor(fix=True)` runs the
-documented install steps (`scrapling install`, `scripts/setup_crawl4ai_venv.sh`)
+documented install steps (`scrapling install`, `scripts/setup_crawl4ai_venv.py`)
 before re-probing. All shelling-out goes through `_run`, which tests monkeypatch.
 """
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from grabber.core.engines.crawl4ai_engine import resolve_crawl4ai_python
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
-_SETUP_SCRIPT = _PROJECT_ROOT / "scripts" / "setup_crawl4ai_venv.sh"
+_SETUP_SCRIPT = _PROJECT_ROOT / "scripts" / "setup_crawl4ai_venv.py"
 
 OK = "ok"
 BROKEN = "broken"
@@ -45,22 +45,28 @@ def probe_scrapling() -> BackendReport:
 
 
 def probe_crawl4ai() -> BackendReport:
-    """Report crawl4ai isolated-venv status via `crawl4ai-doctor`."""
+    """Report crawl4ai isolated-venv status by importing crawl4ai inside it.
+
+    Deliberately *not* `crawl4ai-doctor`: that binary launches a browser and
+    performs a live test crawl, so it routinely exceeds this probe's timeout
+    (observed on Windows) and reports a healthy backend as BROKEN. Importing
+    the package in the venv checks what the engine actually needs — a usable
+    interpreter with crawl4ai installed — and returns in about a second.
+    """
     python_path = resolve_crawl4ai_python()
     if not python_path.exists():
         return BackendReport(
             "crawl4ai", NOT_INSTALLED, f"venv missing at {python_path}; run {_SETUP_SCRIPT.name}"
         )
-    doctor_bin = python_path.parent / "crawl4ai-doctor"
-    if not doctor_bin.exists():
-        return BackendReport("crawl4ai", BROKEN, "venv exists but crawl4ai-doctor missing")
     try:
-        proc = _run([str(doctor_bin)])
+        proc = _run([str(python_path), "-c", "import crawl4ai"], timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
-        return BackendReport("crawl4ai", BROKEN, f"crawl4ai-doctor failed to run: {exc}")
+        return BackendReport("crawl4ai", BROKEN, f"crawl4ai import failed to run: {exc}")
     if proc.returncode == 0:
-        return BackendReport("crawl4ai", OK, "crawl4ai-doctor passed")
-    return BackendReport("crawl4ai", BROKEN, f"crawl4ai-doctor exited {proc.returncode}")
+        return BackendReport("crawl4ai", OK, "importable in .venv-crawl4ai")
+    detail = (proc.stderr or proc.stdout).strip().splitlines()
+    reason = detail[-1] if detail else f"exited {proc.returncode}"
+    return BackendReport("crawl4ai", BROKEN, f"crawl4ai not importable in venv: {reason}")
 
 
 def probe_playwright() -> BackendReport:
@@ -93,7 +99,8 @@ def _apply_fix() -> list[str]:
         outcomes.append("scrapling install -> skipped (scrapling not installed)")
 
     if _SETUP_SCRIPT.exists():
-        proc = _run(["bash", str(_SETUP_SCRIPT)], timeout=600)
+        # Current interpreter, not `bash`: keeps --fix working from PowerShell/cmd.
+        proc = _run([sys.executable, str(_SETUP_SCRIPT)], timeout=600)
         outcomes.append(f"{_SETUP_SCRIPT.name} -> exit {proc.returncode}")
     else:
         outcomes.append(f"{_SETUP_SCRIPT.name} -> missing")

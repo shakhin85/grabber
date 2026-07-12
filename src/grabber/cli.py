@@ -7,6 +7,7 @@ the doctor table go to stderr, so `grabber fetch <url> > page.md` stays clean.
 
 import json
 import logging
+import sys
 from enum import Enum
 from pathlib import Path
 
@@ -41,11 +42,20 @@ class EngineChoice(str, Enum):
 
 def _emit(text: str, out: Path | None) -> None:
     """Write `text` to a file (with trailing newline) or to stdout."""
+    payload = text if text.endswith("\n") else text + "\n"
     if out is not None:
-        out.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
+        out.write_text(payload, encoding="utf-8")
         _err.print(f"[green]wrote[/green] {out}")
-    else:
-        typer.echo(text)
+        return
+    # Write UTF-8 bytes straight to the stdout buffer: a Windows console is
+    # cp1251/cp866, and typer.echo() would raise UnicodeEncodeError on any
+    # page or document that is not pure Latin-1 (e.g. a Japanese PDF).
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is None:  # pytest's capsys replaces stdout with a text-only stream
+        sys.stdout.write(payload)
+        return
+    buffer.write(payload.encode("utf-8"))
+    buffer.flush()
 
 
 def _resolve_proxy(proxy: str | None, proxy_file: Path | None) -> str | None:

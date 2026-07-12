@@ -9,6 +9,7 @@ Scrapling's (see PRD §6). This module only shells out to
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from grabber.core.errors import BackendError
@@ -24,7 +25,10 @@ def resolve_crawl4ai_python() -> Path:
     if env_override:
         return Path(env_override)
     project_root = Path(__file__).resolve().parents[4]
-    return project_root / ".venv-crawl4ai" / "bin" / "python"
+    venv = project_root / ".venv-crawl4ai"
+    if sys.platform == "win32":
+        return venv / "Scripts" / "python.exe"
+    return venv / "bin" / "python"
 
 
 class Crawl4aiEngine:

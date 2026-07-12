@@ -1,8 +1,9 @@
 """SQLite-backed routing store: doctor-cache + fetch-history in one file.
 
-Path resolution: env `GRABBER_ROUTING_DB` overrides; otherwise XDG state dir
-`~/.local/state/grabber/routing.db` (created lazily). Schema is created
-lazily via `CREATE TABLE IF NOT EXISTS` on first connection.
+Path resolution: env `GRABBER_ROUTING_DB` overrides; otherwise the per-OS state
+dir via platformdirs (`~/.local/state/grabber` on Linux,
+`%LOCALAPPDATA%\\grabber` on Windows), created lazily. Schema is created lazily
+via `CREATE TABLE IF NOT EXISTS` on first connection.
 """
 
 import os
@@ -10,6 +11,8 @@ import sqlite3
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
+
+from platformdirs import user_state_path
 
 from grabber.core.types import Engine
 
@@ -31,11 +34,11 @@ CREATE TABLE IF NOT EXISTS fetch_history (
 
 
 def default_db_path() -> Path:
-    """Resolve the routing.db path: env override, else XDG state dir."""
+    """Resolve the routing.db path: env override, else the per-OS state dir."""
     env_override = os.environ.get("GRABBER_ROUTING_DB")
     if env_override:
         return Path(env_override)
-    return Path.home() / ".local" / "state" / "grabber" / "routing.db"
+    return user_state_path("grabber") / "routing.db"
 
 
 class RoutingStore:

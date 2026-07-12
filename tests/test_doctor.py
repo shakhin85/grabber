@@ -2,6 +2,14 @@ from grabber import doctor
 from grabber.doctor import BROKEN, NOT_INSTALLED, OK
 
 
+def _fake_venv(tmp_path):
+    """Build a fake crawl4ai venv layout; return its python path."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "python").write_text("")
+    return bindir / "python"
+
+
 def _proc(returncode=0, stdout="", stderr=""):
     class P:
         pass
@@ -32,25 +40,41 @@ def test_probe_crawl4ai_venv_missing(monkeypatch, tmp_path):
 
 
 def test_probe_crawl4ai_ok(monkeypatch, tmp_path):
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    (bindir / "python").write_text("")
-    (bindir / "crawl4ai-doctor").write_text("")
-    monkeypatch.setattr(doctor, "resolve_crawl4ai_python", lambda: bindir / "python")
+    python_path = _fake_venv(tmp_path)
+    monkeypatch.setattr(doctor, "resolve_crawl4ai_python", lambda: python_path)
     monkeypatch.setattr(doctor, "_run", lambda cmd, timeout=120: _proc(returncode=0))
     report = doctor.probe_crawl4ai()
     assert report.status == OK
 
 
-def test_probe_crawl4ai_broken_on_doctor_failure(monkeypatch, tmp_path):
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    (bindir / "python").write_text("")
-    (bindir / "crawl4ai-doctor").write_text("")
-    monkeypatch.setattr(doctor, "resolve_crawl4ai_python", lambda: bindir / "python")
-    monkeypatch.setattr(doctor, "_run", lambda cmd, timeout=120: _proc(returncode=1))
+def test_probe_crawl4ai_imports_inside_the_venv(monkeypatch, tmp_path):
+    """The probe must import crawl4ai with the venv's own interpreter — not run
+    `crawl4ai-doctor`, which launches a browser and times out (see probe docstring)."""
+    python_path = _fake_venv(tmp_path)
+    monkeypatch.setattr(doctor, "resolve_crawl4ai_python", lambda: python_path)
+    seen: list[list[str]] = []
+
+    def fake_run(cmd, timeout=120):
+        seen.append(cmd)
+        return _proc(returncode=0)
+
+    monkeypatch.setattr(doctor, "_run", fake_run)
+    doctor.probe_crawl4ai()
+
+    assert seen == [[str(python_path), "-c", "import crawl4ai"]]
+
+
+def test_probe_crawl4ai_broken_on_import_failure(monkeypatch, tmp_path):
+    python_path = _fake_venv(tmp_path)
+    monkeypatch.setattr(doctor, "resolve_crawl4ai_python", lambda: python_path)
+    monkeypatch.setattr(
+        doctor,
+        "_run",
+        lambda cmd, timeout=120: _proc(returncode=1, stderr="ModuleNotFoundError: crawl4ai"),
+    )
     report = doctor.probe_crawl4ai()
     assert report.status == BROKEN
+    assert "ModuleNotFoundError" in report.detail
 
 
 def test_probe_playwright_conflict(monkeypatch):

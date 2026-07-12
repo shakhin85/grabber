@@ -8,6 +8,7 @@ dependencies = [
     "typer",
     "rich",
     "markitdown[all]",
+    "platformdirs",
 ]
 
 [project.scripts]

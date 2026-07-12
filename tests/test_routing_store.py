@@ -85,3 +85,26 @@ def test_store_usable_from_another_thread(tmp_path):
 
     assert results == [[Engine.SCRAPLING, Engine.CRAWL4AI]], results
 
+
+def test_default_db_path_honours_env_override(monkeypatch, tmp_path):
+    from grabber.core.routing_store import default_db_path
+
+    monkeypatch.setenv("GRABBER_ROUTING_DB", str(tmp_path / "custom.db"))
+
+    assert default_db_path() == tmp_path / "custom.db"
+
+
+def test_default_db_path_uses_per_os_state_dir(monkeypatch):
+    """No hardcoded ~/.local/state: the path must come from platformdirs, so it
+    lands in %LOCALAPPDATA% on Windows and the XDG state dir on Linux."""
+    import sys
+
+    from grabber.core.routing_store import default_db_path
+
+    monkeypatch.delenv("GRABBER_ROUTING_DB", raising=False)
+    path = default_db_path()
+
+    assert path.name == "routing.db"
+    assert "grabber" in path.parts
+    if sys.platform == "win32":
+        assert ".local" not in path.parts
