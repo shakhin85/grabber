@@ -60,3 +60,28 @@ def test_fetch_sets_preferred_engine_on_success(monkeypatch, tmp_path):
     fetch("https://example.com/page", store=store)
 
     assert store.get_preferred_engine("example.com") == Engine.SCRAPLING
+
+
+def test_store_usable_from_another_thread(tmp_path):
+    """The MCP server dispatches sync tools onto arbitrary worker threads, so a
+    store created in one thread must stay usable from the next one."""
+    import threading
+
+    store = RoutingStore(db_path=tmp_path / "routing.db")
+    store.record_result("example.com", Engine.SCRAPLING, ok=True)
+
+    results: list[object] = []
+
+    def worker() -> None:
+        try:
+            store.record_result("example.com", Engine.CRAWL4AI, ok=True)
+            results.append(store.rank_engines("example.com", [Engine.SCRAPLING, Engine.CRAWL4AI]))
+        except BaseException as exc:  # noqa: BLE001 - surface it in the assertion
+            results.append(exc)
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    thread.join()
+
+    assert results == [[Engine.SCRAPLING, Engine.CRAWL4AI]], results
+

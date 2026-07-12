@@ -7,6 +7,7 @@ lazily via `CREATE TABLE IF NOT EXISTS` on first connection.
 
 import os
 import sqlite3
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -38,28 +39,38 @@ def default_db_path() -> Path:
 
 
 class RoutingStore:
-    """Persists doctor-cache preferences and fetch history for domains."""
+    """Persists doctor-cache preferences and fetch history for domains.
+
+    Thread-safe: the MCP server (FastMCP) dispatches sync tools onto an
+    arbitrary worker thread, so the process-wide store outlives the thread
+    that created it. The connection is therefore opened with
+    `check_same_thread=False` and every statement is serialized under `_lock`.
+    """
 
     def __init__(self, db_path: Path | str | None = None) -> None:
         self.db_path = Path(db_path) if db_path is not None else default_db_path()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(self.db_path)
-        self._conn.executescript(_SCHEMA)
-        self._conn.commit()
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        with self._lock:
+            self._conn.executescript(_SCHEMA)
+            self._conn.commit()
 
     def record_result(self, domain: str, engine: Engine, ok: bool, reason: str = "") -> None:
         """Append one fetch attempt outcome to the history table."""
-        self._conn.execute(
-            "INSERT INTO fetch_history (domain, engine, ok, reason, ts) VALUES (?, ?, ?, ?, ?)",
-            (domain, engine.value, int(ok), reason, datetime.now(UTC).isoformat()),
-        )
-        self._conn.commit()
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO fetch_history (domain, engine, ok, reason, ts) VALUES (?, ?, ?, ?, ?)",
+                (domain, engine.value, int(ok), reason, datetime.now(UTC).isoformat()),
+            )
+            self._conn.commit()
 
     def get_preferred_engine(self, domain: str) -> Engine | None:
         """Return the cached preferred engine for `domain`, if any."""
-        row = self._conn.execute(
-            "SELECT preferred_engine FROM domain_route WHERE domain = ?", (domain,)
-        ).fetchone()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT preferred_engine FROM domain_route WHERE domain = ?", (domain,)
+            ).fetchone()
         return Engine(row[0]) if row else None
 
     def rank_engines(self, domain: str, engines: list[Engine]) -> list[Engine]:
@@ -70,10 +81,11 @@ class RoutingStore:
         (stable sort on score 0). This is the single ordering source — the
         `domain_route` table is only a denormalized last-success record.
         """
-        rows = self._conn.execute(
-            "SELECT engine, ok FROM fetch_history WHERE domain = ? ORDER BY id DESC LIMIT 50",
-            (domain,),
-        ).fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT engine, ok FROM fetch_history WHERE domain = ? ORDER BY id DESC LIMIT 50",
+                (domain,),
+            ).fetchall()
         scores: dict[str, int] = {}
         for engine_value, ok in rows:
             scores[engine_value] = scores.get(engine_value, 0) + (1 if ok else -1)
@@ -81,21 +93,23 @@ class RoutingStore:
 
     def set_preferred_engine(self, domain: str, engine: Engine) -> None:
         """Upsert the preferred engine for `domain`."""
-        self._conn.execute(
-            """
-            INSERT INTO domain_route (domain, preferred_engine, updated_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT(domain) DO UPDATE SET
-                preferred_engine = excluded.preferred_engine,
-                updated_at = excluded.updated_at
-            """,
-            (domain, engine.value, datetime.now(UTC).isoformat()),
-        )
-        self._conn.commit()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO domain_route (domain, preferred_engine, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(domain) DO UPDATE SET
+                    preferred_engine = excluded.preferred_engine,
+                    updated_at = excluded.updated_at
+                """,
+                (domain, engine.value, datetime.now(UTC).isoformat()),
+            )
+            self._conn.commit()
 
     def close(self) -> None:
         """Close the underlying SQLite connection."""
-        self._conn.close()
+        with self._lock:
+            self._conn.close()
 
     def __enter__(self) -> "RoutingStore":
         return self
