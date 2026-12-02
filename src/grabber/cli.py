@@ -8,7 +8,7 @@ the doctor table go to stderr, so `grabber fetch <url> > page.md` stays clean.
 import json
 import logging
 import sys
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 
 import typer
@@ -32,7 +32,7 @@ _err = Console(stderr=True)
 logger = logging.getLogger("grabber")
 
 
-class EngineChoice(str, Enum):
+class EngineChoice(StrEnum):
     """Backend selection for `fetch --engine` (invalid value -> Typer exit 2)."""
 
     auto = "auto"

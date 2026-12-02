@@ -8,7 +8,10 @@ results for identical input (PRD §7 acceptance). Register in a project
     { "mcpServers": { "grabber": { "command": "grabber-mcp" } } }
 """
 
+from pathlib import Path
+
 from fastmcp import FastMCP
+from fastmcp.skills.provider import SkillsDirectoryProvider
 
 from grabber.core.convert import convert as core_convert
 from grabber.core.errors import AllBackendsExhausted, ConversionError
@@ -16,6 +19,7 @@ from grabber.core.fetch import fetch as core_fetch
 from grabber.doctor import run_doctor
 
 mcp = FastMCP("grabber")
+mcp.add_provider(SkillsDirectoryProvider(Path(__file__).parent / "mcp_skills"))
 
 
 @mcp.tool

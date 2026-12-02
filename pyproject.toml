@@ -3,7 +3,7 @@ name = "grabber"
 version = "0.1.0"
 description = "Self-hosted web scraper: ordered-fallback fetch + markdown normalization"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "typer",
     "rich",
@@ -22,8 +22,8 @@ grabber-mcp = "grabber.mcp_server:main"
 # conflicting engine in a separate venv/subprocess (planned M2).
 scrapling = ["scrapling[fetchers]>=0.4.9"]
 crawl4ai = ["crawl4ai>=0.9.0"]
-mcp = ["fastmcp>=2.0"]
-dev = ["pytest", "ruff", "fastmcp>=2.0"]
+mcp = ["fastmcp>=4.2.6"]
+dev = ["pytest", "ruff", "fastmcp>=4.2.6"]
 
 [build-system]
 requires = ["hatchling"]

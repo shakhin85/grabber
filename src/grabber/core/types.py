@@ -1,10 +1,10 @@
 """Shared types for the grabber core layer."""
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 
 
-class Engine(str, Enum):
+class Engine(StrEnum):
     """Identifies which fetch backend produced a result."""
 
     SCRAPLING = "scrapling"
