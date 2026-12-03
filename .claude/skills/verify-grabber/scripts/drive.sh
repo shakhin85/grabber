@@ -20,7 +20,7 @@ cat > "$VG_TMP/run-$F.sh" <<RUN
 cd '$VG_REPO'
 $CMD >'$OUT.stdout' 2>'$OUT.stderr'
 rc=\$?
-echo '\$ $CMD'; cat '$OUT.stdout'; cat '$OUT.stderr'; echo "exit=\$rc"
+printf '\$ %s\n' $(printf '%q' "$CMD"); cat '$OUT.stdout'; cat '$OUT.stderr'; echo "exit=\$rc"
 echo \$rc >'$OUT.rc'
 sleep 30
 RUN
